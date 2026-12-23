@@ -129,25 +129,11 @@ def evaluate_coll_fast(fut_box_corners: torch.Tensor,  _ego_coords: torch.Tensor
     fut_box_corners: [N, T, K, 2]  (K>=4，默认取前4点作为矩形四点)
     _ego_coords    : [M, T, K, 2]
 
-    返回 (两个，且只有这两个被使用)：
+    返回：
       collision_all      [M, T]     (torch.bool)  —— 任一有效他车在该时刻与自车相交
       min_distance_matrix [M, N, T] (torch.float32) —— 相交记 0，分离为最小间隔；
                                                      无效 agent 位置保持哨兵值 100
 
-    唯一调用方是 score_prediction（本文件 :847），原来的 7 值返回里它只取第 0
-    和第 6 个，其余 5 个（ttc_collision_all / key_agent_corners / key_agent_labels
-    / collision_matrix[M,N,T] / key_agent_ids）当场丢弃。为了维护那 5 个死输出，
-    旧实现对每个时间步都做一次 torch.nonzero + .any() + .tolist() + .item()，
-    单次前向约 16 次 nonzero + 几十次 GPU->CPU 同步。现在直接返回调用方要的那两个。
-
-    ⚠️ 返回值个数/含义在 2026-10-14 改过：曾经返回过 [M, N, T] 的 collision_matrix
-    当第 0 个值，而调用方要的是 [M, T] 的 collision_all，导致 score_prediction:829
-    形状不匹配。若再改这个签名，先看调用方解包。
-
-    等价性：repo_snapshot/equiv_test2.py，243 组形状 x 有效性组合
-    （M∈{1..12}、N∈{1..40}、T∈{1..16}、退化比例∈{0,0.3,0.5,0.9,1.0}），
-    collision_all 与 min_distance_matrix 均 bit-identical；同文件还断言了
-    "旧 ret[0] == 旧 ret[5].any(dim=1)"，即这里的归约确实是调用方要的那个量。
     """
     import torch
 
@@ -163,37 +149,24 @@ def evaluate_coll_fast(fut_box_corners: torch.Tensor,  _ego_coords: torch.Tensor
     fut_rects = fut_box_corners[:, :, :4, :].contiguous()  # [N, T, 4, 2]
     ego_rects = _ego_coords[:, :, :4, :].contiguous()      # [M, T, 4, 2]
 
-    # 有效 mask：该时间步是否存在一个"真实"的矩形框。
-    #
-    # 调用方 obtain_scored_waypoints 会把无效 agent（置信度 < 0.3，或类别属于
-    # 交通灯/天空物体等）的四个角点整体置为同一个哨兵值，形成零面积退化矩形。
-    # 这类矩形在下面的 SAT 归一化里会走到 0/0 产生 NaN，NaN 又经 min() 污染整行，
-    # 于是 (dist < thr) 恒为 False，静默关闭下游的硬/软距离规则。所以这里按
-    # "角点是否有跨度"判有效，而不是按"坐标是否非零"判有效。
+    # Exclude degenerate rectangles to avoid invalid SAT normalization.
     corner_extent = (
         fut_rects.max(dim=-2)[0] - fut_rects.min(dim=-2)[0]
     ).abs().sum(dim=-1)  # [N, T]
     fut_mask = corner_extent > 0  # [N, T] (bool)
     valid_mask = fut_mask.unsqueeze(0).expand(M, -1, -1)  # [M, N, T]
 
-    # ---- 一次性批处理：把 (proposal, agent, timestep) 三元组全摊平成一次精确距离 ----
-    # batch_exact_rect_distance 对每一行是独立的（每次 op 都只做 per-row 广播与
-    # per-row reduction），所以把 [M, N, T] 摊平成 [M*N*T] 不会改变任何单个结果。
-    # 退化矩形平移到 1e6 m：那个位置上 dist < 0 恒为 False、值也不会被读回，
-    # 与旧代码用 nonzero 把它们压缩掉的效果完全一致（同时避开 0/0 的 NaN）。
+    # Batch rectangle distances across proposals, agents, and timesteps.
     far = torch.tensor(1.0e6, dtype=dtype, device=device)
     safe_fut = torch.where(fut_mask[:, :, None, None], fut_rects, far).contiguous()  # [N, T, 4, 2]
     ego_flat = ego_rects.unsqueeze(1).expand(M, N, T, 4, 2).reshape(M * N * T, 4, 2)
     fut_flat = safe_fut.unsqueeze(0).expand(M, N, T, 4, 2).reshape(M * N * T, 4, 2)
     dist_all = batch_exact_rect_distance(ego_flat, fut_flat).view(M, N, T)
 
-    # 活输出 #1：任一有效 agent 在该时刻与自车相交
+    # Collision with any valid agent at each timestep.
     collision_all = ((dist_all < 0) & valid_mask).any(dim=1)  # [M, T]
 
-    # 活输出 #2：[M, N, T] 精确间隔。
-    # 下面这段前缀逐字保留自旧实现，只为复刻它的 dtype / device / 哨兵值行为；
-    # 它算出来的每个格子要么随后被覆盖（valid），要么就等于字面量 100（退化），
-    # 因此不可能影响最终结果。保留它是为了让"没改语义"这件事尽可能不依赖推理。
+    # Preserve distance dtype and use 100 for invalid agents.
     distances = torch.norm(fut_rects.unsqueeze(0) - ego_rects.unsqueeze(1), dim=-1)
     min_distance_matrix = torch.min(distances, dim=-1)[0]
     min_distance_matrix = torch.where(valid_mask, min_distance_matrix, 100).to(
@@ -223,7 +196,7 @@ def evaluate_coll(fut_box_corners, _ego_coords):
     _ego_polygons = shapely.creation.polygons(_ego_coords)
     collision_matrix = np.zeros([_num_proposals, num_agents, n_future], dtype=bool)
     
-    # 新增：存储最近距离的矩阵 [提案数, 他车数, 时间步]
+    # Minimum distances: [num_proposals, num_agents, num_steps]
     min_distance_matrix = np.full([_num_proposals, num_agents, n_future], np.inf)
     
     proposal_fault_collided_track_ids = {
@@ -295,7 +268,7 @@ def evaluate_coll(fut_box_corners, _ego_coords):
         key_agent_labels[:-1], 
         key_agent_ids, 
         collision_matrix,
-        min_distance_matrix  # 新增：返回最近距离矩阵
+        min_distance_matrix
     )
 
 
@@ -734,7 +707,7 @@ def score_prediction(trajs, agents_corners, current_speed=None, light_state=0):
     min_distance_matrix = min_distance_matrix[:, :, :, 1:]  # 移除第一帧的最小距离信息
 
     # Calculate distance-based scores when no collision occurs
-    min_distance_thrhold = 0.3              # 用Fast的时候这个参数需要修改
+    min_distance_thrhold = 0.3
     min_distance_thrhold_soft = 0.05
     min_distances = min_distance_matrix.min(dim=-2)[0]  # [bs, num_modal, T]
     half_time = num_t // 2
