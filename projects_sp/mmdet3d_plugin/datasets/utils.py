@@ -1209,8 +1209,8 @@ def generate_far_bbox(trajs, idx_range=(2, 6), collision_time_step_range=(4, 12)
 
 def generate_fake_bbox_v2(drive_path, trajs, trajs_5hz, bboxes, bbox_trajs, safety_threshold=3.0):
     """
-    生成一个与自车轨迹未来会碰撞但不与其他车辆碰撞的假车辆
-    新增侧后方来车情况的处理
+    Generate a synthetic vehicle that conflicts with the ego trajectory
+    without colliding with other agents, including rear-side approaches.
     
     参数:
         drive_path: (6,2) 自车按距离采样的轨迹, 记录的是两点之间的offset
@@ -1470,8 +1470,8 @@ def resample_trajs(trajs, input_freq, output_freq):
 
 def generate_fake_bbox(drive_path, trajs, trajs_5hz, bboxes, bbox_trajs, safety_threshold=3.0):
     """
-    生成一个与自车轨迹未来会碰撞但不与其他车辆碰撞的假车辆
-    新增侧后方来车情况的处理
+    Generate a synthetic vehicle that conflicts with the ego trajectory
+    without colliding with other agents, including rear-side approaches.
     
     参数:
         drive_path: (6,2) 自车按距离采样的轨迹, 记录的是两点之间的offset
