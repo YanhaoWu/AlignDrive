@@ -17,7 +17,6 @@ export PORT=$1
 export TM_PORT=$2
 export DEBUG_CHALLENGE=0
 export REPETITIONS=1 # multiple evaluation runs
-export RESUME=True
 export IS_BENCH2DRIVE=$3
 export PLANNER_TYPE=$9
 export GPU_RANK=${10}
@@ -40,7 +39,7 @@ echo "CUDA_VISIBLE_DEVICES=${GPU_RANK} python3 ${LEADERBOARD_ROOT}/leaderboard/l
 --agent-config=${TEAM_CONFIG} \
 --debug=${DEBUG_CHALLENGE} \
 --record=${RECORD_PATH} \
---resume=${RESUME} \
+--resume \
 --port=${PORT} \
 --traffic-manager-port=${TM_PORT} \
 --gpu-rank=${GPU_RANK} \
@@ -55,7 +54,7 @@ CUDA_VISIBLE_DEVICES="${GPU_RANK}" "${PYTHON:-python3}" "${LEADERBOARD_ROOT}/lea
 --agent-config="${TEAM_CONFIG}" \
 --debug="${DEBUG_CHALLENGE}" \
 --record="${RECORD_PATH}" \
---resume="${RESUME}" \
+--resume \
 --port="${PORT}" \
 --traffic-manager-port="${TM_PORT}" \
 --gpu-rank="${GPU_RANK}" \

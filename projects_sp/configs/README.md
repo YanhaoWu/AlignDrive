@@ -1,7 +1,7 @@
 # AlignDrive Configurations
 
 Training and inference use MMCV `_base_` inheritance to share model architecture,
-Bench2Drive settings, and runtime defaults. Keep using the four entry points below;
+Bench2Drive settings, and runtime defaults. Keep using the five entry points below;
 the files in `_base_/` are configuration fragments, not standalone launch recipes.
 
 | Configuration | Purpose | Initialization |
@@ -10,6 +10,7 @@ the files in `_base_/` are configuration fragments, not standalone launch recipe
 | `train/aligndrive_stage_spatial.py` | Spatial-planning training | Perception checkpoint, loaded selectively |
 | `train/aligndrive_stage_lon.py` | Final longitudinal-planning training | Spatial checkpoint |
 | `inference/aligndrive_inference.py` | Bench2Drive inference and open-loop evaluation | Explicit final checkpoint, loaded strictly |
+| `inference/aligndrive_sota_inference.py` | Inference for the released SOTA checkpoint | Google Drive checkpoint, loaded strictly |
 
 See [Training](../../doc/TRAINING.md) and [Evaluation](../../doc/EVALUATION.md)
 for the launch commands and checkpoint arguments.
@@ -22,7 +23,8 @@ _base_/perception.py
   └── _base_/aligndrive.py
         ├── train/aligndrive_stage_spatial.py
         ├── train/aligndrive_stage_lon.py
-        └── inference/aligndrive_inference.py
+        ├── inference/aligndrive_inference.py
+        └── inference/aligndrive_sota_inference.py
 ```
 
 | File | Edit here to change |
@@ -40,10 +42,15 @@ model. Lateral and longitudinal planning are configured together in
 `aligndrive.py`, not split across separate model inheritance levels.
 
 Perception training inherits `perception.py` directly. Spatial training, final
-training, and inference all inherit the same `aligndrive.py`. The spatial entry
+training, and standard inference all inherit the same `aligndrive.py`. The spatial entry
 disables `longitudinal_head`, selects the base planning output, and explicitly
 retains its original loss weights and attention settings. Final training and
 inference keep their own loss and control overrides, respectively.
+
+`aligndrive_sota_inference.py` is a standalone resolved configuration for the
+released SOTA checkpoint. It intentionally uses the checkpoint's FPN and Flash
+Attention map-head parameterization. Do not use it to load checkpoints produced
+by the three-stage training configs; use `aligndrive_inference.py` for those.
 
 For example, changing `model.img_backbone.depth` in `perception.py` updates all
 four entries. Changing the drive-path or longitudinal architecture in
@@ -116,8 +123,10 @@ Dataset and anchor paths use `ALIGNDRIVE_DATA_ROOT`, `ALIGNDRIVE_ANNO_ROOT`, and
 `ALIGNDRIVE_ANCHOR_ROOT`. Stage initialization uses
 `ALIGNDRIVE_RESNET_CHECKPOINT`, `ALIGNDRIVE_PERCEPTION_CHECKPOINT`, and
 `ALIGNDRIVE_SPATIAL_CHECKPOINT`.
-The shared backbone respects `ALIGNDRIVE_RESNET_CHECKPOINT` in inference as well
-as training. Evaluation still loads the explicitly supplied final checkpoint.
+The shared backbone respects `ALIGNDRIVE_RESNET_CHECKPOINT` in standard inference
+as well as training. Evaluation still loads the explicitly supplied final
+checkpoint. Select `aligndrive_sota_inference.py` only for the released SOTA
+checkpoint.
 
 Longitudinal-planning keys and outputs use `longitudinal`. Earlier checkpoint
 module prefixes are migrated automatically during loading; newly saved

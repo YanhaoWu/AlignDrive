@@ -4,11 +4,33 @@ Complete [CARLA Installation](INSTALL.md#carla-installation) first. Activate the
 `aligndrive` environment and set `CARLA_ROOT` in the shell used for evaluation.
 Use a trusted final Lon checkpoint, not a Spatial initialization checkpoint.
 
+The standard inference configuration is for checkpoints produced by the
+three-stage training flow. The released SOTA checkpoint uses the separate
+`projects_sp/configs/inference/aligndrive_sota_inference.py` configuration,
+because it was trained with the Flash Attention map-head parameterization.
+
 ## 1. Bench2Drive Simulation
 
 ```bash
 bash scripts/evaluate.sh --checkpoint work_dirs/aligndrive/last.pth
 ```
+
+To evaluate the provided SOTA checkpoint, select its matching inference
+configuration explicitly:
+
+```bash
+bash scripts/evaluate.sh \
+  --checkpoint /path/to/AlignDrive_weights.pth \
+  --config projects_sp/configs/inference/aligndrive_sota_inference.py
+```
+
+The provided checkpoint was trained with the Flash Attention map-head
+parameterization. During the open-source cleanup, we changed the training
+configuration to the non-Flash Attention form because Flash Attention caused
+training instability in our experiments. Therefore, switch to
+`aligndrive_sota_inference.py` when evaluating the provided checkpoint; use the
+default `aligndrive_inference.py` for checkpoints trained with the open-source
+training configuration.
 
 Replace `--checkpoint` to evaluate another trained model. The wrapper
 uses `projects_sp/configs/inference/aligndrive_inference.py`, the complete
@@ -49,6 +71,19 @@ bash scripts/test.sh --checkpoint /path/to/aligndrive.pth \
 
 Use the prepared validation data and the command above for open-loop planning
 metrics; the reported metric names follow the training configuration.
+
+To evaluate the released SOTA checkpoint, set its configuration explicitly:
+
+```bash
+ALIGNDRIVE_CONFIG=projects_sp/configs/inference/aligndrive_sota_inference.py \
+bash scripts/test.sh --checkpoint /path/to/AlignDrive_weights.pth \
+  --out work_dirs/sota/results.pkl --eval bbox
+```
+
+For closed-loop evaluation, pass the same configuration through
+`ALIGNDRIVE_CONFIG` to `scripts/carla_inference.sh`, or use `--config`
+with `scripts/evaluate.sh`. Do not load the released SOTA checkpoint with the
+standard training inference configuration.
 
 Single-route interface check (requires an already running CARLA server):
 

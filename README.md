@@ -142,6 +142,20 @@ The final checkpoint is `work_dirs/aligndrive/last.pth`. See [Training](doc/TRAI
 bash scripts/evaluate.sh --checkpoint work_dirs/aligndrive/last.pth
 ```
 
+For the provided SOTA checkpoint, use its matching Flash Attention inference
+configuration:
+
+```bash
+bash scripts/evaluate.sh \
+  --checkpoint /path/to/AlignDrive_weights.pth \
+  --config projects_sp/configs/inference/aligndrive_sota_inference.py
+```
+
+The provided checkpoint was trained with Flash Attention. We use the
+non-Flash Attention form in the released training configuration because Flash
+Attention caused instability during training. Select the SOTA configuration
+above when evaluating the provided checkpoint.
+
 **2. Merge and View Results**
 
 ```bash
