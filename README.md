@@ -59,7 +59,37 @@ We develop an end-to-end driving framework, **AlignDrive**, that **tightly coupl
 | HiP-AD | 86.77 | 69.09 | 203.12 | 19.36 |
 | AlignDrive (Ours) | **<ins>89.07</ins>** | **<ins>73.18</ins>** | **<ins>212.07</ins>** | 16.86 |
 
-Weights for AlignDrive in the table above: [Google Drive](https://drive.google.com/file/d/1Z91nzvlXuyzKPjxyViKjjfYOpq7RbU6t/view?usp=drive_link).
+### Pretrained checkpoints
+
+| Checkpoint | Download | Inference configuration | Neck | Map attention in the final stage |
+| --- | --- | --- | --- | --- |
+| Paper Model | [AlignDrive_weights.pth](https://drive.google.com/file/d/1Z91nzvlXuyzKPjxyViKjjfYOpq7RbU6t/view?usp=drive_link) | [Paper config](projects_sp/configs/inference/aligndrive_sota_inference.py) | FPN | Flash Attention |
+| Official Release | [AlignDrive_Release.pth](https://drive.google.com/file/d/1r5YSRtGoMkBL7PQLTllZhJe4JSz6h9Xs/view?usp=sharing) | [Default config](projects_sp/configs/inference/aligndrive_inference.py) | PAFPN | Non-Flash Attention |
+
+We observed training instability when using Flash Attention in the map head.
+For the Official Release, we switched to non-Flash attention in the map head
+during the final training stage. The two models also use different necks (FPN
+and PAFPN), so use the inference configuration listed for each checkpoint
+to avoid parameter mismatches.
+
+### Official Release Results on Bench2Drive
+
+We evaluated the Official Release checkpoint three times on all 220 routes.
+Its peak Driving Score (89.14) and peak Success Rate (74.09%) both exceed the
+corresponding paper results (89.07 and 73.18%).
+The highest Driving Score came from run 3 and the highest success rate from run 1.
+
+| Run | Successful routes | Driving Score ↑ | Success Rate (%) ↑ |
+| --- | ---: | ---: | ---: |
+| 1 | 163 / 220 | 88.36 | **74.09** |
+| 2 | 156 / 220 | 87.56 | 70.91 |
+| 3 | 159 / 220 | **89.14** | 72.27 |
+| **Mean** | 159.33 / 220 | **88.35** | **72.42** |
+| Best per metric | 163 / 220 | 89.14 | 74.09 |
+
+**Training details.** We trained the Official Release model on 32 NVIDIA L20 GPUs
+with a global batch size of 256 (8 samples per GPU). We used six longitudinal
+modes and exported the model weights at iteration 11,004.
 
 <a id="quick-start"></a>
 
@@ -114,6 +144,15 @@ metadata and waypoints. Use `--overwrite` to regenerate all three. See
 
 Train the three stages in order with the default configurations.
 
+Our default multi-node setup uses **32 GPUs (4 nodes × 8 GPUs per node)**.
+The commands below run on a single node with 8 GPUs unless you configure additional nodes.
+Set `CUDA_VISIBLE_DEVICES` to the local GPU IDs you want to use and `GPUS` to
+the number of selected GPUs per node.
+
+For multi-node training, set `NNODES` to the number of machines and run each
+stage on every node with a unique `NODE_RANK` (0–3 for 4 nodes). Use the same
+`MASTER_ADDR` (the IP address of node 0) and `MASTER_PORT` on all nodes.
+
 **Stage 1: Perception**
 
 ```bash
@@ -142,19 +181,23 @@ The final checkpoint is `work_dirs/aligndrive/last.pth`. See [Training](doc/TRAI
 bash scripts/evaluate.sh --checkpoint work_dirs/aligndrive/last.pth
 ```
 
-For the provided SOTA checkpoint, use its matching Flash Attention inference
-configuration:
+For the Official Release checkpoint, use the default configuration:
+
+```bash
+bash scripts/evaluate.sh --checkpoint ckpt/AlignDrive_Release.pth
+```
+
+For the paper checkpoint, select the matching configuration explicitly:
 
 ```bash
 bash scripts/evaluate.sh \
-  --checkpoint /path/to/AlignDrive_weights.pth \
+  --checkpoint ckpt/AlignDrive_weights.pth \
   --config projects_sp/configs/inference/aligndrive_sota_inference.py
 ```
 
-The provided checkpoint was trained with Flash Attention. We use the
-non-Flash Attention form in the released training configuration because Flash
-Attention caused instability during training. Select the SOTA configuration
-above when evaluating the provided checkpoint.
+Use a separate output directory for each run to avoid resuming an earlier
+evaluation. For example, append `--project_name Release_1` to the command
+and merge results from `output/AlignDrive/Release_1_full/result`.
 
 **2. Merge and View Results**
 
@@ -162,7 +205,7 @@ above when evaluating the provided checkpoint.
 python3 carla_tools/merge.py output/AlignDrive/AlignDrive_full/result
 ```
 
-Replace the checkpoint path with your own weights. See [Evaluation](doc/EVALUATION.md)
+If you set `--project_name`, replace `AlignDrive_full` with your run's directory name. See [Evaluation](doc/EVALUATION.md)
 and [Simulation Process Management](doc/SIMULATION.md) for details.
 
 <a id="visualization"></a>

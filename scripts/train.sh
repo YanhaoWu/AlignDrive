@@ -3,7 +3,7 @@ set -euo pipefail
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
     echo "Usage: bash scripts/train.sh [perception|spatial|lon] [--checkpoint PATH] [train.py options]"
     echo "--checkpoint: ResNet50 backbone for perception; previous-stage model for spatial/lon."
-    echo "Defaults: stage=lon, GPUS=2. Run each stage separately."
+    echo "Defaults: stage=lon, GPUS=8 per node, NNODES=1. Run each stage separately."
     exit 0
 fi
 CALLER_DIR="$PWD"
@@ -54,7 +54,7 @@ if [[ "$CHECKPOINT_OPTION" == true ]]; then
         exit 2
     fi
 fi
-GPUS=${GPUS:-2}
+GPUS=${GPUS:-8}
 if [[ ! "$GPUS" =~ ^[1-9][0-9]*$ ]]; then
     echo "GPUS must be a positive integer" >&2
     exit 2

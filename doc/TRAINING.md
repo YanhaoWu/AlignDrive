@@ -53,8 +53,8 @@ environment overrides). Relative checkpoint paths are resolved from the director
 where the command is invoked. Initialization loads weights only; it does not
 restore optimizer state or training progress.
 
-The launcher uses two GPUs by default. Set `GPUS` to change the count, for
-example `GPUS=8 bash scripts/train.sh lon --checkpoint work_dirs/spatial/last.pth`.
+The launcher defaults to one node with eight GPUs. For example, to use only
+GPUs 0 and 2, run `CUDA_VISIBLE_DEVICES=0,2 GPUS=2 bash scripts/train.sh lon --checkpoint work_dirs/spatial/last.pth`.
 Configured batch sizes, losses,
 optimizer, and learning-rate settings are not changed by the wrapper.
 

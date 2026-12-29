@@ -525,11 +525,13 @@ class B2D3DDataset(Bench2DriveTrajectoryMixin, Dataset):
                 gt_labels_3d.append(-1)
         gt_labels_3d = np.array(gt_labels_3d)
 
+        # Metadata can store either a flat route name or a path under v1/.
+        route_name = osp.basename(info['folder'].replace('\\', '/').rstrip('/'))
         anns_results = dict(
             gt_bboxes_3d=gt_bboxes_3d,
             gt_labels_3d=gt_labels_3d,
             gt_names=gt_names_3d,
-            scenario_name=info['folder'].split('_Town')[0],
+            scenario_name=route_name.split('_Town', 1)[0],
         )
 
         if "gt_ids" in info:
@@ -572,7 +574,7 @@ class B2D3DDataset(Bench2DriveTrajectoryMixin, Dataset):
         ego_status[3:6] = info["ego_rotation_rate"]
         ego_status[6:9] = info["ego_vel"]
         anns_results["ego_status"] = ego_status.astype(np.float32)
-        anns_results["route_name"] = info['folder'].split('/')[-1]
+        anns_results["route_name"] = route_name
 
         return anns_results
 
